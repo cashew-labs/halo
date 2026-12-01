@@ -689,7 +689,7 @@ export function ShareAppForm({
 const styles = {
   card: style(radius.lg, {
     border: `1px solid ${borderColor.outline}`,
-    backgroundColor: backgroundColor.element,
+    backgroundColor: colors.gray[2],
     overflow: "visible",
     display: "flex",
     flexDirection: "column",

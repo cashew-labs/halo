@@ -36,7 +36,7 @@ export function SignInPage(props: {
 }
 
 const styles = {
-  // Maui's Link has no size below 14px.
+  // Maui's Link uses high-contrast text; this footer link stays low-contrast.
   privacyLink: style(text({ size: "xs", color: "lowContrast" }), {
     textDecoration: "underline",
   }),

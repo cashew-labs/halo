@@ -284,6 +284,7 @@ export function PaneWorkspace({ threads }: { threads: ThreadSummary[] }) {
                 id: tab.id,
                 label: tabTitle(tab),
                 isClosable: true,
+                isDraggable: true,
               }))}
               selectedId={pane.activeTabId}
               aria-label={`Pane ${index + 1} tabs`}

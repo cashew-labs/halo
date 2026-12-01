@@ -230,11 +230,11 @@ Stroke/fill is `currentColor`. Pass `size` on the icon component; optional `widt
 
 ## Prose tokens
 
-For HTML that is **not** React typography (`Editor` ProseMirror tree, Streamdown output):
+For HTML that is **not** React typography (`Editor` ProseMirror tree, `@pierre/words` output):
 
 - `prose(size)` — style objects for paragraph, h1–h4, link, blockquote, list (`size`: `sm` | `md` | `lg`)
 - `proseRhythm(size)` — margin-top-only rhythm for `Prose` children
 - `proseHtml(size)` — flex-column + gap styles for a markdown HTML tree
-- `proseStreamingMarkers` — fade list markers with Streamdown’s word animation
+- `proseStreamingMarkers` — fade list markers with `@pierre/words` token fade animation
 
 Prefer `<Prose>` + `H1`/`P`/… for React trees. Use `proseHtml` only when rendering markdown HTML.
