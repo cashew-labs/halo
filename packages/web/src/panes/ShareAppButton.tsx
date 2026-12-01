@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { DialogTrigger } from "react-aria-components";
 import type { AppAccessList, AppSummary } from "@get-halo/client";
-import { Button, Dialog, backgroundColor } from "maui";
+import { Button, Dialog } from "maui";
 import { Users } from "maui/icons";
 import { style, useStyles } from "purse-styles";
 import { useAccount } from "../Authentication.js";
@@ -170,7 +170,6 @@ const styles = {
     "&&": {
       padding: 0,
       overflow: "visible",
-      backgroundColor: backgroundColor.element,
     },
     "& [role='dialog']": { gap: 0 },
   }),

@@ -51,7 +51,7 @@ Edit the owning rule files, then run `pnpm semvariant generate` and `pnpm semvar
 - R0048: Share programmatic host APIs between development commands and test fixtures.
 - R0049: Deploy the same service packages in schema, backend, and client dependency order.
 - R0050: Research dependency behavior before adding integration wrappers or defensive ceremony.
-- R0051: Upgrade dependencies using version-specific evidence and remove local obsolete workarounds.
+- R0051: Upgrade dependencies by checking what changed across versions and adopting the latest idioms.
 - R0058: Name entry modules by responsibility instead of using index.ts files.
 - R0059: Export names explicitly instead of using wildcard exports.
 - R0060: Organize package internals around service ownership rather than file length.

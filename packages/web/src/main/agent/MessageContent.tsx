@@ -1,144 +1,184 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
-  isValidElement,
-  type ComponentPropsWithoutRef,
-  type ReactNode,
-} from "react";
-import type { Components } from "streamdown";
-import { Streamdown, useIsCodeFenceIncomplete } from "streamdown";
-import { code } from "@streamdown/code";
+  Markdown,
+  type AnimateOptions,
+  type Components,
+} from "@pierre/words/react";
+import { createHighlightsPlugin } from "@pierre/words/highlights";
+import type { Theme as HighlightsTheme } from "@pierre/highlights";
+// @pierre/words ships required markdown animations and base styles as a CSS file.
+import "@pierre/words/styles.css";
 import {
-  Code,
   CodeBlock,
   backgroundColor,
   borderColor,
-  motionEasing,
+  colors,
+  monoFontStyle,
   motionStreamDurationMs,
   proseContainerStyle,
   proseHtml,
   proseStreamingMarkers,
-  radius,
-  shadow,
-  spacing,
+  shadowVars,
   type ProseSize,
 } from "maui";
 import { style, useStyles } from "purse-styles";
-// Streamdown ships required markdown chrome as a CSS file.
-import "streamdown/styles.css";
+
+// Matches Maui's `mauiSyntaxColors` so streaming fences match `CodeBlock` on handoff.
+const mauiSyntaxColors = {
+  dark: {
+    foreground: "#eeeeee",
+    foregroundMuted: "#b4b4b4",
+    comment: "#6e6e6e",
+    keyword: "#8b8fd8",
+    operator: "#d9a066",
+    type: "#ecebe8",
+    typeRef: "#e8c9a0",
+    tag: "#baa7ff",
+    attribute: "#b4b4b4",
+    string: "#3dd68c",
+    stringBright: "#7ee7b0",
+    function: "#ecebe8",
+    accent: "#a8a6f0",
+  },
+  light: {
+    foreground: "#202020",
+    foregroundMuted: "#646464",
+    comment: "#646464",
+    keyword: "#3e63dd",
+    operator: "#a15c00",
+    type: "#272962",
+    typeRef: "#8a4b08",
+    tag: "#008573",
+    attribute: "#646464",
+    string: "#0d74ce",
+    stringBright: "#0588f0",
+    function: "#202020",
+    accent: "#3e63dd",
+  },
+} as const;
 
 type MessageContentProps = {
   children: string;
   mode?: "static" | "streaming";
-  /** When true, Streamdown treats the markdown as actively streaming. */
+  /** When true, `@pierre/words` treats the markdown as actively streaming. */
   isAnimating?: boolean;
   size?: ProseSize;
   className?: string;
 };
 
-const supportedCodeLangs = new Set([
-  "typescript",
-  "javascript",
-  "tsx",
-  "css",
-  "json",
-  "bash",
-  "ts",
-  "js",
-  "sh",
-  "shell",
-]);
-
-function isSupportedCodeLang(lang: string): boolean {
-  return supportedCodeLangs.has(lang.toLowerCase());
-}
-
-function extractText(node: ReactNode): string {
-  if (node === undefined || node === null || node === true || node === false)
-    return "";
-  if (Array.isArray(node)) return node.map(extractText).join("");
-  if (isValidElement<{ children?: ReactNode }>(node)) {
-    return extractText(node.props.children);
-  }
-  return String(node);
-}
-
-function MauiFencedCode({
-  className,
-  children,
-  node: _node,
-  ...props
-}: ComponentPropsWithoutRef<"code"> & { node?: unknown }) {
-  const isIncomplete = useIsCodeFenceIncomplete();
-  const pendingClassName = useStyles(pendingCodeShellClass);
-  const language = /language-([\w-]+)/.exec(className ?? "")?.[1] ?? "text";
-  const text = extractText(children).replace(/\n$/, "");
-
-  // While the fence is still open, keep plain text so Streamdown can keep
-  // updating without remounting a highlighter on every chunk.
-  if (isIncomplete || !isSupportedCodeLang(language)) {
-    return (
-      <pre className={pendingClassName}>
-        <code className={className} {...props}>
-          {text}
-        </code>
-      </pre>
-    );
-  }
-
-  return <CodeBlock lang={language}>{text}</CodeBlock>;
-}
-
-/**
- * Plain element overrides so Streamdown's Tailwind utility classes are not
- * required — Maui `proseHtml` styles the tree instead. Drop incoming
- * `className` (Streamdown's `list-inside` / spacing utilities) so markers and
- * gaps stay under Maui control. Keep `children` intact for animate spans.
- */
-const streamdownComponents: Components = {
-  h1: ({ node: _node, className: _className, ...props }) => <h1 {...props} />,
-  h2: ({ node: _node, className: _className, ...props }) => <h2 {...props} />,
-  h3: ({ node: _node, className: _className, ...props }) => <h3 {...props} />,
-  h4: ({ node: _node, className: _className, ...props }) => <h4 {...props} />,
-  p: ({ node: _node, className: _className, ...props }) => <p {...props} />,
-  ul: ({ node: _node, className: _className, ...props }) => <ul {...props} />,
-  ol: ({ node: _node, className: _className, ...props }) => <ol {...props} />,
-  li: ({ node: _node, className: _className, ...props }) => <li {...props} />,
-  a: ({ node: _node, className: _className, ...props }) => <a {...props} />,
-  blockquote: ({ node: _node, className: _className, ...props }) => (
-    <blockquote {...props} />
-  ),
-  strong: ({ node: _node, className: _className, ...props }) => (
-    <strong {...props} />
-  ),
-  em: ({ node: _node, className: _className, ...props }) => <em {...props} />,
-  hr: ({ node: _node, className: _className, ...props }) => <hr {...props} />,
-  table: MarkdownTable,
-  inlineCode: InlineCode,
-  code: MauiFencedCode,
+type CodeBlockSlot = {
+  element: HTMLElement;
+  lang: string;
+  code: string;
+  generation: number;
 };
 
-function MarkdownTable({
-  node: _node,
-  className: _className,
-  ...props
-}: ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
-  const className = useStyles(markdownTableClass);
-  // Streamdown's default table caps height and relies on Tailwind for overflow.
-  // Halo uses Maui, so keep the full table in flow and scroll wide tables here.
-  return (
-    <div className={className}>
-      <table {...props} />
-    </div>
-  );
+function createMauiHighlightsTheme(mode: "dark" | "light"): HighlightsTheme {
+  const palette = mauiSyntaxColors[mode];
+  return {
+    id: `maui-${mode}`,
+    name: `Maui ${mode}`,
+    appearance: mode,
+    style: {
+      background: "transparent",
+      text: palette.foreground,
+      syntax: {
+        comment: { color: palette.comment },
+        "comment.doc": { color: palette.comment },
+        string: { color: palette.string },
+        "string.escape": { color: palette.stringBright },
+        "string.regex": { color: palette.stringBright },
+        "string.special": { color: palette.stringBright },
+        "string.template": { color: palette.string },
+        number: { color: palette.string },
+        constant: { color: palette.keyword },
+        boolean: { color: palette.keyword },
+        keyword: { color: palette.keyword },
+        "keyword.operator": { color: palette.operator },
+        operator: { color: palette.operator },
+        function: { color: palette.function },
+        "function.method": { color: palette.function },
+        "function.builtin": { color: palette.function },
+        "function.call": { color: palette.function },
+        type: { color: palette.type },
+        "type.builtin": { color: palette.typeRef },
+        constructor: { color: palette.typeRef },
+        variable: { color: palette.foreground },
+        "variable.builtin": { color: palette.keyword },
+        "variable.member": { color: palette.foreground },
+        "variable.parameter": { color: palette.foreground },
+        property: { color: palette.foreground },
+        tag: { color: palette.tag },
+        "tag.jsx": { color: palette.tag },
+        "tag.component": { color: palette.tag },
+        attribute: { color: palette.attribute },
+        punctuation: { color: palette.foregroundMuted },
+        "punctuation.bracket": { color: palette.accent },
+        "punctuation.delimiter": { color: palette.foregroundMuted },
+        "punctuation.special": { color: palette.keyword },
+      },
+    },
+  };
 }
 
-function InlineCode({
-  node: _node,
-  className: _className,
-  children,
-  ...props
-}: ComponentPropsWithoutRef<"code"> & { node?: unknown }) {
-  return <Code {...props}>{children}</Code>;
+function escapeHtmlAttribute(value: string) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("\r", "&#13;")
+    .replaceAll("\n", "&#10;");
 }
+
+const wordsComponents: Components = {
+  // Maui proseHtml styles tables without adding a scroll container.
+  table: (html) => `<div data-halo-table>${html}</div>`,
+};
+
+const wordsPlugins = {
+  code: createHighlightsPlugin({
+    themes: {
+      dark: createMauiHighlightsTheme("dark"),
+      light: createMauiHighlightsTheme("light"),
+    },
+    defaultColor: "light-dark()",
+  }),
+  renderers: [
+    {
+      language: [
+        "ts",
+        "typescript",
+        "tsx",
+        "js",
+        "javascript",
+        "css",
+        "json",
+        "bash",
+        "sh",
+        "shell",
+        "text",
+      ],
+      frame: false,
+      render({
+        code,
+        language,
+        isIncomplete,
+      }: {
+        code: string;
+        language: string;
+        isIncomplete: boolean;
+      }) {
+        // Stream open fences live with `@pierre/words`; hand closed fences to Maui `CodeBlock`.
+        // oxlint-disable-next-line unicorn/no-null -- `@pierre/words` renderer contract uses null to fall back to default code rendering.
+        if (isIncomplete) return null;
+        const trimmed = code.replace(/\n$/, "");
+        return `<div data-maui-code-slot data-lang="${escapeHtmlAttribute(language)}" data-code="${escapeHtmlAttribute(trimmed)}"></div>`;
+      },
+    },
+  ],
+};
 
 /** Markdown for user bubbles and streaming assistant replies, styled with Maui. */
 export function MessageContent({
@@ -149,91 +189,173 @@ export function MessageContent({
   className,
 }: MessageContentProps) {
   const rootClassName = useStyles(messageContentClass);
-  const streamdownClassName = useStyles(
+  const wordsClassName = useStyles(
     proseHtml(size),
-    streamdownRootClass,
+    wordsRootClass,
     isAnimating ? proseStreamingMarkers : undefined,
   );
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const generationRef = useRef(0);
+  const [codeSlots, setCodeSlots] = useState<CodeBlockSlot[]>([]);
+
+  useLayoutEffect(() => {
+    const root = containerRef.current;
+    if (root === null) return;
+    const elements = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-maui-code-slot]"),
+    );
+    setCodeSlots((previous) => {
+      if (
+        previous.length === elements.length &&
+        previous.every(
+          (slot, index) =>
+            slot.element === elements[index] &&
+            slot.element.childElementCount > 0 &&
+            slot.lang === (elements[index]?.dataset.lang ?? "text") &&
+            slot.code === (elements[index]?.dataset.code ?? ""),
+        )
+      ) {
+        return previous;
+      }
+      const nextGeneration = ++generationRef.current;
+      return elements.map((element) => ({
+        element,
+        lang: element.dataset.lang ?? "text",
+        code: element.dataset.code ?? "",
+        generation: nextGeneration,
+      }));
+    });
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `@pierre/words` updates DOM slots imperatively when markdown props change.
+  }, [children, isAnimating, mode]);
 
   return (
     <div
+      ref={containerRef}
       className={joinClassNames(rootClassName, className)}
       aria-live={isAnimating ? "polite" : undefined}
       aria-busy={isAnimating || undefined}
     >
-      <Streamdown
-        className={streamdownClassName}
-        components={streamdownComponents}
-        plugins={{ code }}
-        // `animated` must stay stably enabled; only `isAnimating` toggles.
-        // Flipping `animated`/`mode` with the stream resets stagger state and
-        // makes new blocks (blockquotes, lists) pop in out of order.
-        animated={mode === "streaming" ? streamdownAnimate : false}
-        isAnimating={isAnimating}
+      <Markdown
+        className={wordsClassName}
         mode={mode}
+        isAnimating={isAnimating}
+        animated={mode === "streaming" ? wordsAnimate : false}
+        parseIncompleteMarkdown={mode === "streaming"}
+        components={wordsComponents}
+        plugins={wordsPlugins}
         controls={false}
         lineNumbers={false}
       >
         {children}
-      </Streamdown>
+      </Markdown>
+      {codeSlots.map((slot, index) =>
+        createPortal(
+          <CodeBlock lang={slot.lang}>{slot.code}</CodeBlock>,
+          slot.element,
+          `${index}-${slot.lang}-${slot.generation}`,
+        ),
+      )}
     </div>
   );
 }
 
-/** Snappy word fade-in for streaming tokens. */
-const streamdownAnimate = {
-  animation: "fadeIn" as const,
+/** Snappy token fade-in matching Maui's streaming duration. */
+const wordsAnimate: AnimateOptions = {
+  animation: "fadeIn",
   duration: motionStreamDurationMs,
-  easing: motionEasing,
-  sep: "word" as const,
-  stagger: 16,
 };
 
 const messageContentClass = style(proseContainerStyle, {
   minWidth: 0,
-  // Break long URLs and other unbroken tokens instead of widening the pane.
-  // `break-word` keeps min-content widths, so wide tables still scroll.
   overflowWrap: "break-word",
 });
 
-const markdownTableClass = style({
-  minWidth: 0,
-  overflowX: "auto",
-  "& table": {
-    width: "100%",
-    borderCollapse: "collapse",
-  },
-  "& th, & td": {
-    // Keep columns readable; the wrapper scrolls instead of squeezing cells.
-    minWidth: "10em",
-    padding: `${spacing.value(6)} ${spacing.value(8)}`,
-    verticalAlign: "top",
-    borderBottom: `1px solid ${borderColor.border}`,
-    fontVariantNumeric: "tabular-nums",
-  },
-  "& th:not([align]), & td:not([align])": { textAlign: "start" },
-  "& th": { fontWeight: 600 },
-  "& th:first-child, & td:first-child": { paddingInlineStart: 0 },
-  "& th:last-child, & td:last-child": { paddingInlineEnd: 0 },
-});
-
-// Drop Streamdown's Tailwind `space-y-*` dependency; Maui `proseHtml` owns gaps.
-const streamdownRootClass = style({
+// Reset `@pierre/words/styles.css` layout and typography defaults so Maui
+// `proseHtml` and `CodeBlock` remain the single source of truth.
+const wordsRootClass = style({
   display: "flex",
   flexDirection: "column",
   whiteSpace: "normal",
-  // Whitespace-only Streamdown blocks can show up as empty nodes; don't let
-  // them create extra flex gaps.
+  // Override `@pierre/words`'s `overflow-wrap: anywhere` so table cells keep
+  // their min-content widths and wide tables scroll instead of collapsing.
+  overflowWrap: "break-word",
   "& > :empty": {
     display: "none",
   },
-});
-
-const pendingCodeShellClass = style(radius.md, shadow.subtle, {
-  backgroundColor: backgroundColor.app,
-  margin: 0,
-  overflowX: "auto",
-  padding: "12px",
+  "& [data-markdown='p'], & [data-markdown='ul'], & [data-markdown='ol'], & [data-markdown='blockquote'], & [data-markdown='table'], & [data-markdown='h1'], & [data-markdown='h2'], & [data-markdown='h3'], & [data-markdown='h4'], & [data-markdown='h5'], & [data-markdown='h6']":
+    {
+      marginBlock: 0,
+    },
+  "& [data-markdown='ul'], & [data-markdown='ol']": {
+    listStyle: "none",
+  },
+  "& [data-markdown='li'] > :is(ul, ol, p)": {
+    marginBlock: 0,
+  },
+  "& [data-markdown='blockquote']": {
+    borderLeft: `2px solid ${colors.accent[10]}`,
+    paddingLeft: "12px",
+    opacity: 1,
+  },
+  "& [data-halo-table]": {
+    minWidth: 0,
+    overflowX: "auto",
+  },
+  "& [data-markdown='table']": {
+    display: "table",
+    fontSize: "inherit",
+  },
+  "& [data-markdown='th'], & [data-markdown='td']": {
+    borderTop: "none",
+    borderLeft: "none",
+    borderRight: "none",
+    borderBottom: `1px solid ${borderColor.border}`,
+    padding: "6px 9px",
+    minWidth: "10em",
+  },
+  "& tr:last-child [data-markdown='td']": {
+    borderBottom: "none",
+  },
+  "& :not(pre) > [data-markdown='code']": {
+    background: colors.gray[3],
+    padding: "0.1em 0.35em",
+    borderRadius: "4px",
+    whiteSpace: "nowrap",
+  },
+  // Open streaming code fences mirror Maui's `CodeBlock` shell before handoff.
+  "& [data-markdown='code-header']": {
+    display: "none",
+  },
+  "& [data-markdown='code-block']": {
+    ...monoFontStyle,
+    fontSize: "12px",
+    fontWeight: 400,
+    boxShadow: shadowVars.subtle,
+    border: "none",
+    borderRadius: "6px",
+    backgroundColor: backgroundColor.app,
+    color: colors.gray[12],
+    lineHeight: 1.6,
+    marginBlock: 0,
+    overflowX: "auto",
+    padding: "12px",
+  },
+  "& [data-markdown='code-block'] pre": {
+    display: "block",
+    padding: 0,
+    margin: 0,
+    font: "inherit",
+    lineHeight: "inherit",
+    maxHeight: "none",
+    overflow: "visible",
+  },
+  "& [data-markdown='code-block'] pre code": {
+    whiteSpace: "pre",
+  },
+  "& [data-maui-code-slot]": {
+    margin: 0,
+    minWidth: 0,
+  },
 });
 
 function joinClassNames(...classNames: Array<string | undefined>) {

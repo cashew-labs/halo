@@ -30,6 +30,6 @@ Column shell: outline border, `radius.lg`, `minHeight` ~560px / `maxHeight` ~720
   `onChange={setDraft}` captures edits; do not feed draft updates back as content.
 - Send: circular quiet-ish `Button` (`radius.circle`, no box-shadow, `gray[3]` fill so it reads on `element`), icon `ArrowUp`, `aria-label="Send"`, disabled while streaming or empty. ⌘/Ctrl+Enter also sends (`MarkdownEditor onSubmit`).
 
-Mock streaming (no model required for a demo): wait ~3s (Thinking), optionally emit tool-call rows, then append markdown in small chunks. Keep `animated` on Streamdown the whole time; only `isAnimating` flips off when the last chunk lands.
+Mock streaming (no model required for a demo): wait ~700ms (Thinking), then append markdown in small chunks. Pass `isAnimating` to `AssistantMessage` (`@pierre/words`) so tokens fade in smoothly while arriving and settle when the last chunk lands.
 
 Empty conversation: still show a welcome **assistant** markdown message, not a blank feed.

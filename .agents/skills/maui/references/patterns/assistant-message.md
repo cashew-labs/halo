@@ -10,12 +10,12 @@ Gallery: `/patterns/assistant-message`. Not on the `"maui"` barrel. Prefer this 
 </AssistantMessage>
 ```
 
-Rebuild with Streamdown + Maui tokens (Streamdown is a Maui dependency):
+Rebuild with `@pierre/words` + Maui tokens (`@pierre/words` and `@pierre/highlights` are Maui dependencies):
 
 1. Root: `style(proseContainerStyle, { minWidth: 0 })`. `aria-live="polite"` and `aria-busy` while `isAnimating`.
-2. `<Streamdown>` with `proseHtml(size)` on the root (flex column, Maui type, **drop Streamdown’s Tailwind classNames** on `h1`/`p`/`ul`/… so markers and gaps stay under Maui).
-3. Fenced code: while the fence is incomplete, render a plain `<pre>` (`radius.md`, `shadow.subtle`, `backgroundColor.app`, padding 12px) so the highlighter does not remount every chunk. When complete, `<CodeBlock lang={lang}>{text}</CodeBlock>`.
-4. Animation: keep Streamdown `animated` **stably on**; toggle `isAnimating` only. Flipping `animated` resets stagger and makes new blocks pop. Word fade: `duration: motionStreamDurationMs`, `easing: motionEasing`, `stagger: 16`. While animating, also apply `proseStreamingMarkers` so list bullets fade with words.
+2. `<Markdown>` from `@pierre/words/react` with `proseHtml(size)` on the root, resetting `@pierre/words/styles.css` block margins, list styles, blockquote border, and table borders so Maui prose owns spacing and type.
+3. Fenced code: while `isIncomplete` is true, let `@pierre/words` highlight live with `createHighlightsPlugin` using Maui's `light-dark()` syntax theme inside a `CodeBlock`-matched shell (no `code-header`). Once closed, emit a slot via `plugins.renderers` (`frame: false`) and portal `<CodeBlock lang={lang}>{text}</CodeBlock>` with `preloadCodeHighlighter()` / `highlightCodeSync()` for zero-flash handoff.
+4. Animation: pass `animated={{ animation: "fadeIn", duration: motionStreamDurationMs }}` and toggle `isAnimating`. While animating, apply `proseStreamingMarkers` so list markers fade with tokens.
 5. `controls={false}`, `lineNumbers={false}`, `mode="streaming"`.
 
 Do not wrap AssistantMessage in `Prose` — `proseHtml` already owns rhythm.
