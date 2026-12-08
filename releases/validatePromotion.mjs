@@ -14,9 +14,16 @@ if (productionPath === undefined)
     "Usage: node releases/validatePromotion.mjs <production.json> [<previous production.json>]",
   );
 
-const { version } = readJson(productionPath);
+const { version, allowBreakingFrontendFrom } = readJson(productionPath);
 if (!/^\d+\.\d+\.\d+$/.test(version ?? ""))
   fail(`Production version must use major.minor.patch: ${version}`);
+if (
+  allowBreakingFrontendFrom !== undefined &&
+  !/^\d+\.\d+\.\d+$/.test(allowBreakingFrontendFrom)
+)
+  fail(
+    `allowBreakingFrontendFrom must use major.minor.patch: ${allowBreakingFrontendFrom}`,
+  );
 if (!fs.existsSync(`releases/${version}.json`))
   fail(`releases/${version}.json does not exist`);
 const release = readJson(`releases/${version}.json`);
@@ -25,7 +32,11 @@ const production =
     ? undefined
     : readJson(previousPath);
 
-const invalid = validatePromotion({ release, production });
+const invalid = validatePromotion({
+  release,
+  production,
+  allowBreakingFrontendFrom,
+});
 if (invalid instanceof Error) fail(invalid.message);
 
 const config = fs.readFileSync(productionConfigPath, "utf8");

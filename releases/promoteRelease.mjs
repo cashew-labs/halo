@@ -2,6 +2,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { parseArgs } from "node:util";
+import { compareVersions } from "./releaseManifest.mjs";
 import {
   pinProductionConfig,
   productionConfigPath,
@@ -9,9 +11,13 @@ import {
   validatePromotion,
 } from "./promotion.mjs";
 
-const [version, ...extra] = process.argv.slice(2);
-if (version === undefined || extra.length > 0)
-  fail("Usage: pnpm promote <version>");
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { "allow-breaking-frontend": { type: "boolean", default: false } },
+});
+const version = positionals[0];
+if (version === undefined || positionals.length !== 1)
+  fail("Usage: pnpm promote <version> [--allow-breaking-frontend]");
 
 const root = exec("git", ["rev-parse", "--show-toplevel"]);
 process.chdir(root);
@@ -49,7 +55,17 @@ const production = fs.existsSync(productionPath)
   ? JSON.parse(fs.readFileSync(productionPath, "utf8"))
   : undefined;
 const release = JSON.parse(fs.readFileSync(releasePath, "utf8"));
-const invalid = validatePromotion({ release, production });
+const allowBreakingFrontendFrom =
+  values["allow-breaking-frontend"] &&
+  production !== undefined &&
+  compareVersions(production.version, release.minimumFrontendVersion) < 0
+    ? production.version
+    : undefined;
+const invalid = validatePromotion({
+  release,
+  production,
+  allowBreakingFrontendFrom,
+});
 if (invalid instanceof Error) fail(invalid.message);
 
 const pinned = pinProductionConfig(
@@ -63,9 +79,13 @@ if (pinned instanceof Error) fail(pinned.message);
 const branch = `release/promote-${version}`;
 run("git", ["switch", "-c", branch]);
 fs.writeFileSync(productionConfigPath, pinned);
+const nextProduction =
+  allowBreakingFrontendFrom === undefined
+    ? { version }
+    : { version, allowBreakingFrontendFrom };
 fs.writeFileSync(
   productionPath,
-  `${JSON.stringify({ version }, undefined, 2)}\n`,
+  `${JSON.stringify(nextProduction, undefined, 2)}\n`,
 );
 run("node", ["releases/validatePromotion.mjs", productionPath]);
 run("git", ["add", productionConfigPath, productionPath]);
