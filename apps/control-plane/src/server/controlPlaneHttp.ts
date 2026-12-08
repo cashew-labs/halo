@@ -102,7 +102,7 @@ function webContentSecurityPolicy(ctx: {
       "script-src 'self'",
       ...(marketing
         ? ["https://app.cal.com", "https://www.googletagmanager.com"]
-        : []),
+        : ["'wasm-unsafe-eval'"]),
       ...scriptHashes,
     ].join(" "),
     "style-src 'self' 'unsafe-inline'",

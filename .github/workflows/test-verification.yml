@@ -1,7 +1,7 @@
 name: Verify PR test report
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
 
 # Serialize updates so an older run cannot overwrite a newer report's result.
@@ -20,12 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # This workflow has write access. Only load code from the trusted base,
-      # never from the PR head, and treat the PR description only as data.
+      # Only load validator code from the trusted base branch, never from the
+      # PR head, and treat the PR description only as data.
       - name: Checkout trusted code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
       - name: Verify the current PR head's report
