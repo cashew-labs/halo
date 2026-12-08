@@ -4058,9 +4058,11 @@ controlPlaneTest(
       .digest("base64");
 
     expect(await scriptSources("/landing.html")).toBe(
-      `script-src 'self' 'sha256-${themeHash}'`,
+      `script-src 'self' 'wasm-unsafe-eval' 'sha256-${themeHash}'`,
     );
-    expect(await scriptSources("/assets/app.js")).toBe("script-src 'self'");
+    expect(await scriptSources("/assets/app.js")).toBe(
+      "script-src 'self' 'wasm-unsafe-eval'",
+    );
   },
 );
 
@@ -7140,7 +7142,7 @@ marketingPlaneTest(
         'name="halo-ga-measurement-id" content=""',
       );
       const policy = response.headers.get("content-security-policy")!;
-      expect(policy).toContain("script-src 'self';");
+      expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval';");
       expect(policy).toContain("connect-src 'self';");
       expect(policy).not.toContain("googletagmanager");
       expect(policy).not.toContain("google-analytics");
