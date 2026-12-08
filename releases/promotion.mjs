@@ -6,15 +6,23 @@ export const stagingRepository = "cashew-labs/halo-staging";
 const imageRoot = "us-west2-docker.pkg.dev/halo-relay/halo-west-workspaces";
 
 /** Checks that `release` can replace the version production runs now. */
-export function validatePromotion({ release, production }) {
+export function validatePromotion({
+  release,
+  production,
+  allowBreakingFrontendFrom,
+}) {
   if (production === undefined) return undefined;
   if (compareVersions(release.version, production.version) <= 0)
     return new Error(
       `${release.version} must be newer than production ${production.version}`,
     );
   // Production may skip staging releases, but the new backend must still
-  // serve the desktop and browser clients production users have now.
-  if (compareVersions(production.version, release.minimumFrontendVersion) < 0)
+  // serve the desktop and browser clients production users have now, unless
+  // this promotion explicitly records a breaking cutover from that version.
+  if (
+    compareVersions(production.version, release.minimumFrontendVersion) < 0 &&
+    allowBreakingFrontendFrom !== production.version
+  )
     return new Error(
       `${release.version} supports frontends from ${release.minimumFrontendVersion}, but production runs ${production.version}`,
     );

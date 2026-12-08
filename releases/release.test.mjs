@@ -473,6 +473,23 @@ test("promotion requires a newer release that still serves production's frontend
     validatePromotion({ release, production: { version: "0.1.67" } }).message,
     /supports frontends from 0\.1\.68, but production runs 0\.1\.67/,
   );
+  // A breaking cutover requires naming the exact version currently in production.
+  assert.match(
+    validatePromotion({
+      release,
+      production: { version: "0.1.67" },
+      allowBreakingFrontendFrom: "0.1.66",
+    }).message,
+    /supports frontends from 0\.1\.68, but production runs 0\.1\.67/,
+  );
+  assert.equal(
+    validatePromotion({
+      release,
+      production: { version: "0.1.67" },
+      allowBreakingFrontendFrom: "0.1.67",
+    }),
+    undefined,
+  );
 });
 
 test("promotion pins production to the images and template staging verified", () => {
@@ -561,6 +578,31 @@ test("promotion CLI accepts a pinned promotion and rejects stale config", async 
     directory,
   );
   assert.equal(first.status, 0, first.stderr);
+
+  // Breaking cutover must name the exact previous production version.
+  await fs.writeFile(
+    path.join(directory, "previous.json"),
+    JSON.stringify({ version: "0.1.67" }),
+  );
+  const blocked = run("validatePromotion.mjs", args, directory);
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stderr, /supports frontends from 0\.1\.68/);
+
+  await fs.writeFile(
+    path.join(directory, "releases/production.json"),
+    JSON.stringify({ version: "0.1.70", allowBreakingFrontendFrom: "invalid" }),
+  );
+  const malformed = run("validatePromotion.mjs", args, directory);
+  assert.equal(malformed.status, 1);
+  assert.match(malformed.stderr, /allowBreakingFrontendFrom must use/);
+
+  await fs.writeFile(
+    path.join(directory, "releases/production.json"),
+    JSON.stringify({ version: "0.1.70", allowBreakingFrontendFrom: "0.1.67" }),
+  );
+  const cutover = run("validatePromotion.mjs", args, directory);
+  assert.equal(cutover.status, 0, cutover.stderr);
+  assert.equal(cutover.stdout.trim(), "0.1.70");
 });
 
 test("template cleanup removes only exe.dev templates older than production", () => {
